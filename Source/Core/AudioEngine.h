@@ -71,6 +71,8 @@ namespace wt
 
         double getSampleRate() const { return sampleRate.load(); }
         int getBlockSize() const { return blockSize.load(); }
+        /** False until an audio device (or prepareOffline) has prepared the engine and the plug-in. */
+        bool isPrepared() const { return prepared; }
 
         /** Peak of the output since the last call (linear). Safe from any thread. */
         float getAndResetPeak() { return outputPeak.exchange (0.0f); }

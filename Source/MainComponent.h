@@ -11,6 +11,7 @@
 #include "UI/WaveformView.h"
 #include "UI/MappedControlsPanel.h"
 #include "UI/HardwareControlsPanel.h"
+#include "UI/PresetGeneratorPanel.h"
 #include "UI/PluginWindow.h"
 #include "UI/RangeWizard.h"
 #include "Core/Text.h"
@@ -339,6 +340,10 @@ namespace wt
         Section controlsSection { "Controles del plugin (MIDI Learn)" };
         std::unique_ptr<MappedControlsPanel> mappedControls;
         HardwareControlsPanel hardwareControls;
+        std::unique_ptr<PresetGeneratorPanel> generatorPanel;
+        juce::TextButton controlsTabButton, generatorTabButton;
+        void updateControlsTab();
+        void remindToSavePresetInPlugin (const juce::String& presetName, const juce::StringArray& files);
         juce::String hardwareControlsKey;        // settings key of the MIDI output whose controls are shown
         void loadHardwareControls();
         void saveHardwareControls();

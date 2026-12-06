@@ -1,4 +1,4 @@
-# Wavethings Autosampler 0.3.3
+# Wavethings Autosampler 0.4.0
 
 Autosampler para instrumentos **VST3 y Audio Units**. Lo cargas, tocas la nota más baja y la más alta en tu teclado MIDI, eliges capas de velocidad y tipo de loop, y Wavethings graba cada nota, busca los loops en cruces por cero y exporta el instrumento para los samplers más usados.
 
@@ -17,6 +17,15 @@ App independiente para **macOS (Intel + Apple Silicon), Windows y Linux**, compi
 - El instrumento suena **siempre** que tocas el controlador MIDI (salvo durante la grabación de cada nota, para no ensuciar las muestras).
 - Selector de programas del plugin e interfaz del plugin en ventana aparte.
 - **Filtro por tipo** junto a la lista (Todos, Solo VST3, Solo AU, Solo LV2) y **favoritos**: la estrella marca el plugin cargado y los favoritos aparecen al principio de la lista.
+
+**Generador de presets** (pestaña «Generador de presets» en la sección de controles del plugin)
+- **Aleatorio con límites**: valores nuevos para el plugin cargado; la intensidad dice cuánto se aleja del sonido actual.
+- **Desde referencias**: elige presets de fábrica que te gusten, pulsa **Capturar referencia** en su categoría (Bajo, Pad, Lead…) y el generador mezcla y muta esas referencias. Es la vía que mejor suena.
+- **Variar el sonido actual**: cambios pequeños sobre lo que suena.
+- **Comprobar el audio**: cada intento se toca offline (C3) y se descarta si no suena, satura, está desafinado, tarda en sonar o no para al soltar la nota. FX y Percusión no exigen afinación.
+- Nunca toca la afinación, el volumen general, el bypass ni los controles **FIJOS** (el Delay a 0 sigue a 0). «Qué variar…» limita los grupos (osciladores, filtro, envolventes, modulación, efectos).
+- Flechas para volver a sonidos anteriores, **Escuchar**, y **Guardar preset**: `.vstpreset` (VST3), `.aupreset` (AU, macOS) y `.wtpreset` (Autosampler lo vuelve a abrir), en `Documentos/Wavethings Autosampler/Presets/<plugin>/`.
+- Al samplear un sonido generado, el instrumento toma su nombre, el preset se guarda también junto a los samples y la app te recuerda guardarlo desde la interfaz del plugin (con el nombre ya copiado).
 
 **Instrumentos hardware** (botón **Hardware** en la sección Instrumento)
 - Las notas salen por la **salida MIDI** que elijas, en el **canal** que elijas, y se graba la **entrada de audio** de tu interfaz (par estéreo o una entrada mono).
@@ -148,6 +157,10 @@ Resultado en `Documentos/Wavethings Autosampler/<nombre>/`:
 ---
 
 ## Compilar desde el código
+
+**En tu Mac, con doble clic:** `Compilar en Mac.command` (o `Compilar y probar en Mac.command`). Instrucciones paso a paso en
+[COMPILAR_EN_MAC.md](COMPILAR_EN_MAC.md).
+
 
 Requisitos: CMake ≥ 3.22, compilador C++17 (Xcode 14+, Visual Studio 2022, GCC 11+/Clang 14+). JUCE 8 se descarga solo.
 

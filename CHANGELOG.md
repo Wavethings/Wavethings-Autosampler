@@ -1,5 +1,19 @@
 # Cambios
 
+## Herramientas (sin cambios en la app)
+- **Compilar en tu Mac:** `Compilar en Mac.command` (doble clic) comprueba las herramientas de Apple y CMake, compila con las mismas opciones que GitHub (solo para la arquitectura de tu Mac, más rápido), firma la app para tu Mac y la deja en la carpeta `App`. `Compilar y probar en Mac.command` además pasa los tests. Guía en `COMPILAR_EN_MAC.md`.
+
+## 0.4.0 — Generador de presets (fase 1)
+- Nueva pestaña **Generador de presets** junto a «Controles» en la sección del plugin.
+  - Tres modos: **Aleatorio con límites**, **Desde referencias** (mezcla y muta presets capturados de una categoría) y **Variar el sonido actual**, con intensidad ajustable.
+  - Categorías: Bajo, Lead, Pad, Pluck, Keys, Cuerdas / Metales, Arp / Secuencia, FX, Percusión, Otro. Dan nombre al preset («Bajo 01», «Bajo 02»…) y agrupan las referencias.
+  - **Comprobación del audio**: cada intento se renderiza offline con una nota de prueba y se descarta si no suena, satura (+12 dB), tiene offset de continua, tarda en sonar, no para al soltar la nota o está desafinado (más de 40 cents; FX y Percusión no lo exigen). Hasta 30 intentos.
+  - Los parámetros se clasifican por su nombre (osciladores, filtro, envolventes, modulación, efectos, otros). Nunca se tocan la afinación, el volumen general, el bypass, los parámetros MIDI ni los controles **FIJOS** del panel. «Qué variar…» elige los grupos.
+  - **Capturar referencia** guarda el estado completo del plugin (por plugin, entre sesiones). «Referencias» las lista para escucharlas o borrarlas.
+  - Historial con flechas para volver a sonidos anteriores; **Escuchar** toca la nota de prueba.
+  - **Guardar preset**: `.vstpreset` real para VST3, `.aupreset` para AU en macOS y `.wtpreset` (estado completo, se vuelve a abrir desde «Guardar preset… → Abrir»). Biblioteca en `<carpeta de salida>/Presets/<plugin>/`.
+  - Al samplear un sonido generado: el instrumento toma el nombre del preset, el preset se guarda en la biblioteca y junto a los samples, y un aviso recuerda guardarlo en el plugin (nombre copiado al portapapeles).
+
 ## 0.3.3
 - **Controles fijos antes de samplear.** En «...» de cada control del plugin: «Fijar en 0 / apagado antes de samplear», «Fijar el valor actual» o «No fijar». Justo antes de grabar, y otra vez después de cada cambio de programa de un lote (los presets suelen volver a encender el delay), la app comprueba el valor y lo corrige si hace falta. El registro dice qué cambió (p. ej. «Delay: On -> Off») o que ya estaba bien. Los controles fijos llevan una franja naranja y «FIJO» en su etiqueta, y se guardan con el resto de asignaciones.
 - Al asignar un CC que ya usaba otro control, ese otro se queda en el panel sin CC (antes desaparecía).
