@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.4.1
+- **Quitado el generador de presets** (los resultados no convencían). La sección de controles del plugin vuelve a ser solo el panel de MIDI Learn, sin pestañas.
+
 ## Herramientas (sin cambios en la app)
 - **Compilar en tu Mac:** `Compilar en Mac.command` (doble clic) comprueba las herramientas de Apple y CMake, compila con las mismas opciones que GitHub (solo para la arquitectura de tu Mac, más rápido), firma la app para tu Mac y la deja en la carpeta `App`. `Compilar y probar en Mac.command` además pasa los tests. Guía en `COMPILAR_EN_MAC.md`.
 

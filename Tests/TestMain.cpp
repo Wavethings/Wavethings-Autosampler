@@ -4,7 +4,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Core/AudioEngine.h"
 #include "Core/SamplingJob.h"
-#include "Core/PresetGenerator.h"
 #include "Core/SampleProcessing.h"
 #include "Core/WavFile.h"
 #include "Core/PluginScanner.h"
@@ -309,43 +308,6 @@ int main (int argc, char** argv)
             check (ml.getParameter (0)->getValue() < 0.01f, "CC 0 -> parámetro al mínimo");
         }
 
-        // preset generator with a real VST3 + .vstpreset saved and loaded back
-        {
-            AudioEngine e;
-            e.setPlugin (vst3.createInstanceFromDescription (*found[0], 48000.0, 256, error));
-            e.prepareOffline (48000.0, 256);
-            auto* p = e.getPlugin();
-            PresetGenerator gen (e);
-            gen.analysePlugin();
-            juce::StringArray kinds;
-            for (auto& info : gen.getParameters())
-                if (! MidiLearn::isHelperParameterName (info.name))
-                    kinds.add (info.name + (info.excluded ? " [no: " + info.excludedReason + "]" : " [" + PresetGenerator::getGroupName (info.group) + "]"));
-            std::cout << "  parametros: " << kinds.joinIntoString (", ") << std::endl;
-            check (gen.getNumVariable() > 0, "el generador encuentra parámetros que variar");
-
-            PresetGenerator::Options o;
-            o.amount = 0.6f;
-            o.seed = 4242;
-            const auto r = gen.generate (o);
-            std::cout << "  " << r.message << std::endl;
-            check (r.ok, "preset generado con el VST3");
-
-            const auto folder = outRoot.getChildFile ("Presets");
-            const auto written = PresetGenerator::savePresetFiles (*p, folder, "Generado 01");
-            check (folder.getChildFile ("Generado 01.vstpreset").existsAsFile() && folder.getChildFile ("Generado 01.wtpreset").existsAsFile(),
-                   ".vstpreset y .wtpreset guardados");
-            juce::MemoryBlock head;
-            folder.getChildFile ("Generado 01.vstpreset").loadFileAsData (head);
-            check (head.getSize() > 48 && juce::String::fromUTF8 ((const char*) head.getData(), 4) == "VST3", "el .vstpreset tiene la cabecera VST3");
-
-            const float saved = p->getParameters()[0]->getValue();
-            p->getParameters()[0]->setValueNotifyingHost (saved > 0.5f ? 0.0f : 1.0f);
-            juce::String err;
-            check (PresetGenerator::loadPresetFile (*p, folder.getChildFile ("Generado 01.vstpreset"), err)
-                   && std::abs (p->getParameters()[0]->getValue() - saved) < 0.01f, "el .vstpreset se vuelve a cargar " + err);
-        }
-
         SamplingSettings s;
         s.lowNote = 48; s.highNote = 72; s.stepSemitones = 6; s.numVelocityLayers = 3;
         s.noteHoldSeconds = 2.0; s.maxReleaseSeconds = 4.0; s.gapMs = 50;
@@ -548,117 +510,6 @@ int main (int argc, char** argv)
         check (params[2]->getValue() < 0.5f, "el CC 21 por el canal 5 apaga Chorus");
         ml.handleIncomingMidi (juce::MidiMessage::controllerEvent (2, 21, 127));
         check (params[2]->getValue() < 0.5f, "por otro canal no hace nada");
-    }
-
-    // Preset generator --------------------------------------------------------------------------
-    {
-        std::cout << "Generador de presets" << std::endl;
-        AudioEngine engine;
-        engine.setPlugin (std::make_unique<TestSynth>());
-        engine.prepareOffline (48000.0, 256);
-        auto* plugin = engine.getPlugin();
-        auto& prm = plugin->getParameters();
-        PresetGenerator gen (engine);
-        gen.analysePlugin();
-
-        auto info = [&] (int i) { return gen.getParameters()[(size_t) i]; };
-        check (info (3).excluded && info (5).excluded, "la afinación fina y el volumen general no se tocan");
-        check (! info (0).excluded && info (0).group == PresetGenerator::Group::filter, "Cutoff: grupo filtro");
-        check (info (1).group == PresetGenerator::Group::modulation, "LFO: grupo modulación");
-        check (info (4).group == PresetGenerator::Group::oscillator && info (4).numSteps == 4, "Osc Wave: oscilador con 4 opciones");
-        check (info (2).group == PresetGenerator::Group::effects && info (6).group == PresetGenerator::Group::effects, "Chorus y Delay Mix: efectos");
-
-        // the analysis rejects what can't be sampled
-        prm[5]->setValue (0.0f);
-        check (gen.renderAndAnalyse (60, true).rejection == "no suena", "un preset mudo se descarta");
-        prm[5]->setValue (1.0f);
-        prm[3]->setValue (0.75f);   // +50 cents
-        auto a = gen.renderAndAnalyse (60, true);
-        check (a.rejection.startsWith ("desafinado"), "un preset desafinado se descarta (" + juce::String (a.centsOff, 0) + " cents)");
-        prm[3]->setValue (0.5f);
-        a = gen.renderAndAnalyse (60, true);
-        check (a.rejection.isEmpty() && std::abs (a.centsOff) < 5.0 && a.pitchConfidence > 0.85, "el sonido original pasa: " + a.describe());
-
-        // random within limits, keeping excluded and fixed parameters
-        prm[2]->setValue (0.0f);
-        PresetGenerator::Options o;
-        o.mode = PresetGenerator::Mode::random;
-        o.amount = 1.0f;
-        o.locked = { { 2, 0.0f } };   // chorus off, as the panel's "FIJO"
-        int ok = 0, rejected = 0;
-        for (int i = 0; i < 8; ++i)
-        {
-            o.seed = 104729u * (juce::uint32) (i + 1) + 12345u;   // consecutive seeds give almost the same numbers
-            const auto r = gen.generate (o);
-            ok += r.ok ? 1 : 0;
-            rejected += r.rejections.size();
-            if (r.ok && ! gen.renderAndAnalyse (60, true).rejection.isEmpty())
-                ok -= 100;
-        }
-        check (ok == 8, "8 presets aleatorios generados, todos pasan la comprobación");
-        std::printf ("  (%d intentos descartados por el camino)\n", rejected);
-        check (std::abs (prm[3]->getValue() - 0.5f) < 1.0e-6f && std::abs (prm[5]->getValue() - 1.0f) < 1.0e-6f && prm[2]->getValue() < 0.5f,
-               "afinación, volumen general y el control fijo siguen igual");
-
-        // nothing passes (the volume is excluded and is almost zero): every attempt rejected, sound restored
-        {
-            prm[5]->setValue (0.002f);
-            const float before = prm[0]->getValue();
-            auto failing = o;
-            failing.maxAttempts = 5;
-            failing.seed = 99;
-            const auto r = gen.generate (failing);
-            check (! r.ok && r.rejections.size() == 5 && r.rejections[0] == "no suena" && std::abs (prm[0]->getValue() - before) < 1.0e-6f,
-                   "si ningún intento pasa: 5 descartes y el sonido queda como estaba");
-            prm[5]->setValue (1.0f);
-        }
-
-        // history
-        const float now = prm[0]->getValue();
-        const bool wentBack = gen.canGoBack() && gen.goBack();
-        check (wentBack && std::abs (prm[0]->getValue() - now) > 1.0e-6f, "«Anterior» vuelve al sonido previo");
-        check (gen.goForward() && std::abs (prm[0]->getValue() - now) < 1.0e-6f, "«Siguiente» vuelve al último");
-
-        // references: mixes stay between the references (intensity 0)
-        PresetGenerator cleaner (engine);
-        cleaner.analysePlugin();
-        while (cleaner.getReferences().size() > 0) cleaner.removeReference (0);
-        gen.analysePlugin();
-        prm[0]->setValue (0.6f); prm[4]->setValue (1.0f / 3.0f);
-        gen.captureReference ("Bajo", "Ref A");
-        prm[0]->setValue (0.9f); prm[4]->setValue (2.0f / 3.0f);
-        gen.captureReference ("Bajo", "Ref B");
-        check (gen.getNumReferences ("Bajo") == 2, "2 referencias de Bajo capturadas");
-        o.mode = PresetGenerator::Mode::references;
-        o.category = "Bajo";
-        o.amount = 0.0f;
-        bool between = true;
-        for (int i = 0; i < 6; ++i)
-        {
-            o.seed = 7919u * (juce::uint32) (i + 3);
-            const auto r = gen.generate (o);
-            const float c = prm[0]->getValue(), w = prm[4]->getValue();
-            between = between && r.ok && c >= 0.6f - 1.0e-4f && c <= 0.9f + 1.0e-4f
-                      && (std::abs (w - 1.0f / 3.0f) < 1.0e-3f || std::abs (w - 2.0f / 3.0f) < 1.0e-3f);
-        }
-        check (between, "desde referencias: cada parámetro queda entre las dos referencias");
-        PresetGenerator gen2 (engine);
-        gen2.analysePlugin();
-        check (gen2.getNumReferences ("Bajo") == 2, "las referencias se guardan para la próxima vez");
-        o.category = "Pad";
-        check (! gen.generate (o).ok, "sin referencias de Pad avisa en vez de generar");
-        while (gen2.getReferences().size() > 0) gen2.removeReference (0);
-
-        // presets: .wtpreset saved and loaded back
-        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("wt-presets");
-        folder.deleteRecursively();
-        prm[0]->setValue (0.77f);
-        const auto written = PresetGenerator::savePresetFiles (*plugin, folder, "Bajo 01");
-        check (written.size() == 1 && folder.getChildFile ("Bajo 01.wtpreset").existsAsFile(), "preset guardado como .wtpreset");
-        prm[0]->setValue (0.1f);
-        juce::String error;
-        check (PresetGenerator::loadPresetFile (*plugin, folder.getChildFile ("Bajo 01.wtpreset"), error) && std::abs (prm[0]->getValue() - 0.77f) < 1.0e-4f,
-               "el .wtpreset se vuelve a cargar");
     }
 
     // Controls fixed before sampling (e.g. the delay off) -----------------------------------------

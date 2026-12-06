@@ -313,29 +313,6 @@ namespace wt
         };
         hardwareControls.onChanged = [this] { saveHardwareControls(); };
         controlsSection.addChildComponent (hardwareControls);
-
-        // Preset generator, in a second tab of the plug-in controls section
-        generatorPanel = std::make_unique<PresetGeneratorPanel> (engine);
-        generatorPanel->getLibraryRoot = [this] { return outputFolder.getChildFile ("Presets"); };
-        generatorPanel->log = [this] (const juce::String& text) { appendLog (text); };
-        generatorPanel->onGenerated = [this] (const juce::String& name)
-        {
-            nameEditor.setText (name, false);   // the sampled instrument takes the preset's name
-            settingsDirty = true;
-        };
-        controlsSection.addChildComponent (*generatorPanel);
-
-        controlsTabButton.setButtonText ("Controles");
-        generatorTabButton.setButtonText ("Generador de presets");
-        generatorTabButton.setTooltip ("Genera sonidos nuevos para el plugin cargado, escúchalos y samplealos"_u8);
-        for (auto* b : { &controlsTabButton, &generatorTabButton })
-        {
-            b->setClickingTogglesState (true);
-            b->setRadioGroupId (4714);
-            b->onClick = [this] { updateControlsTab(); };
-            controlsSection.addAndMakeVisible (*b);
-        }
-        controlsTabButton.setToggleState (true, juce::dontSendNotification);
         addAndMakeVisible (controlsSection);
         controlsSection.addAndMakeVisible (*mappedControls);
 
@@ -483,7 +460,6 @@ namespace wt
         unloadButton.setButtonText ("Descargar");
         unloadButton.onClick = [this]
         {
-            generatorPanel->stop();
             pluginWindow.reset();
             engine.unloadPlugin();
             pluginBox.setSelectedId (0, juce::dontSendNotification);
@@ -491,7 +467,6 @@ namespace wt
             updateProgramList();
             mappedControls->refresh();
             updateFavouriteButton();
-            generatorPanel->pluginChanged();
         };
         pluginSection.addAndMakeVisible (unloadButton);
 
@@ -682,42 +657,10 @@ namespace wt
         fastToggle.setEnabled (! hw && silentToggle.getToggleState() && job == nullptr);
         silentToggle.setTooltip (hw ? "Hardware: no se envía la entrada a los altavoces mientras se graba"_u8
                                     : "Graba sin sonido en los altavoces"_u8);
+        mappedControls->setVisible (! hw);
         hardwareControls.setVisible (hw);
-        controlsTabButton.setVisible (! hw);
-        generatorTabButton.setVisible (! hw);
-        updateControlsTab();
+        controlsSection.setTitle (hw ? "Controles MIDI del instrumento" : "Controles del plugin (MIDI Learn)");
         resized();
-    }
-
-    void MainComponent::updateControlsTab()
-    {
-        const bool hw = isHardwareMode();
-        const bool gen = ! hw && generatorTabButton.getToggleState();
-        mappedControls->setVisible (! hw && ! gen);
-        generatorPanel->setVisible (gen);
-        controlsSection.setTitle (hw ? "Controles MIDI del instrumento" : (gen ? "Generador de presets" : "Controles del plugin (MIDI Learn)"));
-    }
-
-    void MainComponent::remindToSavePresetInPlugin (const juce::String& presetName, const juce::StringArray& files)
-    {
-        // the preset files are already saved; this is so it also appears in the plug-in's own browser
-        juce::SystemClipboard::copyTextToClipboard (presetName);
-        const auto pluginName = engine.getPlugin() != nullptr ? engine.getPlugin()->getName() : juce::String ("el plugin");
-        auto options = juce::MessageBoxOptions()
-                           .withIconType (juce::MessageBoxIconType::InfoIcon)
-                           .withTitle ("Guarda el preset en " + pluginName)
-                           .withMessage ("Sampleado y guardado (" + juce::String (files.size()) + " archivos, también junto a los samples).\n\n"_u8
-                                         "Para tenerlo en el navegador de " + pluginName + ", guárdalo ahora desde su interfaz como:\n\n    "_u8
-                                         + presetName + "\n\n(El nombre ya está copiado: pégalo con Ctrl/Cmd+V.)"_u8)
-                           .withButton ("Hecho, siguiente")
-                           .withButton ("Abrir la interfaz del plugin")
-                           .withAssociatedComponent (this);
-        juce::AlertWindow::showAsync (options, [safe = juce::Component::SafePointer<MainComponent> (this)] (int result)
-        {
-            if (safe == nullptr) return;
-            if (result == 0)   // the second button ("Abrir la interfaz del plugin") returns 0
-                safe->showPluginEditor();
-        });
     }
 
     void MainComponent::loadHardwareControls()
@@ -1400,9 +1343,6 @@ namespace wt
             controlsSection.setBounds (bottomRow);
             mappedControls->setBounds (controlsSection.getContentArea());
             hardwareControls.setBounds (controlsSection.getContentArea());
-            generatorPanel->setBounds (controlsSection.getContentArea());
-            generatorTabButton.setBounds (controlsSection.getWidth() - 12 - 160, 6, 160, 22);
-            controlsTabButton.setBounds (generatorTabButton.getX() - 96, 6, 92, 22);
 
             auto r = batchSection.getContentArea();
             auto line = [&r] { auto l = r.removeFromTop (24); r.removeFromTop (4); return l; };
@@ -1763,7 +1703,6 @@ namespace wt
 
     void MainComponent::loadSelectedPlugin()
     {
-        generatorPanel->stop();
         const int index = pluginBox.getSelectedId() - 1;
         if (juce::isPositiveAndBelow (index, pluginTypes.size()))
             loadPluginDescription (pluginTypes[index]);
@@ -1824,7 +1763,6 @@ namespace wt
         updateProgramList();
         mappedControls->refresh();
         updateFavouriteButton();
-        generatorPanel->pluginChanged();
         showPluginEditor();
     }
 
@@ -2479,11 +2417,6 @@ namespace wt
     //==============================================================================
     void MainComponent::startOrStopSampling()
     {
-        if (generatorPanel->isGenerating())
-        {
-            appendLog ("Espera a que termine el generador de presets (o pulsa Cancelar)");
-            return;
-        }
         if (job != nullptr)
         {
             job->signalThreadShouldExit();
@@ -2566,17 +2499,6 @@ namespace wt
         statusLabel.setText (success ? "Terminado: " + lastInstrumentFolder.getFullPathName()
                                      : juce::String ("Sampleo detenido"), juce::dontSendNotification);
 
-        if (success && generatorPanel->hasPendingPreset() && ! isHardwareMode() && ! batchToggle.getToggleState())
-        {
-            const auto name = generatorPanel->getPresetName();
-            const auto files = generatorPanel->savePendingPreset (lastInstrumentFolder);
-            appendLog ("Preset guardado: " + files.joinIntoString (", "));
-            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), name, files]
-            {
-                if (safe != nullptr) safe->remindToSavePresetInPlugin (name, files);
-            });
-        }
-
         setControlsEnabled (true);
         startButton.setEnabled (true);
         startButton.setButtonText ("EMPEZAR A SAMPLEAR");
@@ -2603,8 +2525,7 @@ namespace wt
                          (juce::Component*) &presetMenuButton, (juce::Component*) &sourcePluginButton, (juce::Component*) &sourceHardwareButton,
                          (juce::Component*) &midiOutBox, (juce::Component*) &channelBox, (juce::Component*) &inputBox,
                          (juce::Component*) &latencySlider, (juce::Component*) &batchSection, (juce::Component*) &maxWaitSlider,
-                         (juce::Component*) &noiseButton, (juce::Component*) &hardwareControls, (juce::Component*) generatorPanel.get(),
-                         (juce::Component*) &controlsTabButton, (juce::Component*) &generatorTabButton })
+                         (juce::Component*) &noiseButton, (juce::Component*) &hardwareControls })
             c->setEnabled (enabled);
         fastToggle.setEnabled (enabled && silentToggle.getToggleState() && ! isHardwareMode());
 
